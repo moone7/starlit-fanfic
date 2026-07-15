@@ -6,7 +6,7 @@
    - 功能：密码门、管理员、文章单独密码、评论、点赞、访客记录
    ========================================================= */
 const CONFIG = {
-  API_BASE: "",                       // 后端地址，如 https://api.x.workers.dev
+  API_BASE: "https://starlit.yeatszheng0916.workers.dev",  // Cloudflare Worker 后端（多人共享、持久化）
   DATA_URL: "data/articles.json"
 };
 
@@ -76,7 +76,12 @@ async function loadData() {
       ]);
       DATA.site = site; DATA.articles = arts; DATA.visitors = vis || [];
       if (sers) DATA.series = sers;
-    } catch (e) { toast("后端读取失败，请检查 API_BASE"); }
+    } catch (e) {
+      // 后端不可达时回退到本地缓存，保证仍可浏览
+      toast("后端读取失败，显示本地缓存");
+      const saved = localStorage.getItem(LS_KEY);
+      if (saved) { try { const p = JSON.parse(saved); DATA.site = { ...DATA.site, ...(p.site || {}) }; DATA.series = p.series || DATA.series; DATA.articles = p.articles || DATA.articles; DATA.visitors = p.visitors || []; } catch {} }
+    }
   }
   $("#owner-name").textContent = DATA.site.owner || "一位收藏者";
 }
@@ -138,9 +143,15 @@ async function recordVisitor(nick) {
 function isAdmin() { return localStorage.getItem("sf_admin") === "open"; }
 async function verifyAdmin(pwd) {
   if (API) {
-    const r = await fetch(API + "/api/admin/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: pwd }) });
-    const d = await r.json(); if (d.ok) { localStorage.setItem("sf_admin", "open"); return true; }
-    return false;
+    try {
+      const r = await fetch(API + "/api/admin/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: pwd }) });
+      const d = await r.json(); if (d.ok) { localStorage.setItem("sf_admin", "open"); return true; }
+      return false;
+    } catch {
+      const ok = (await sha256(pwd)) === DATA.site.adminPasswordHash;
+      if (ok) localStorage.setItem("sf_admin", "open");
+      return ok;
+    }
   }
   return (await sha256(pwd)) === DATA.site.adminPasswordHash;
 }
@@ -165,9 +176,14 @@ function setupGate() {
     const pwd = $("#pwd").value;
     if (!nick) { $("#gate-hint").textContent = "先留个昵称吧～"; return; }
     if (!pwd) { $("#gate-hint").textContent = "需要输入密码哦"; return; }
-    let ok = API
-      ? (await fetch(API + "/api/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: pwd }) })).ok
-      : (await sha256(pwd)) === DATA.site.passwordHash;
+    let ok;
+    if (API) {
+      try {
+        ok = (await fetch(API + "/api/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: pwd }) })).ok;
+      } catch { ok = (await sha256(pwd)) === DATA.site.passwordHash; }
+    } else {
+      ok = (await sha256(pwd)) === DATA.site.passwordHash;
+    }
     if (!ok) { $("#gate-hint").textContent = "密码不对，再试试？"; return; }
     localStorage.setItem("nick", nick);
     sessionStorage.setItem("gate", "open");

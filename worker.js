@@ -1,8 +1,7 @@
 /**
- * 星屑文库 · Cloudflare Worker 后端（D1 数据库）
+ * 星屑文库 · Cloudflare Worker 后端（D1 数据库，ES Module 格式）
  * 提供：站点设置 / 合集 / 文章 / 评论 / 点赞 / 访客 / 密码校验 / 链接抓取
- * 存储：D1 绑定名 DB，建表 store(k TEXT PRIMARY KEY, value TEXT)
- * 部署：wrangler 或 Cloudflare API，绑定 D1 数据库，并在 Dashboard 开启 *.workers.dev 子域
+ * 存储：D1 绑定名 DB，表 store(k TEXT PRIMARY KEY, value TEXT)
  */
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36';
 
@@ -22,7 +21,6 @@ const DEFAULT_SITE = {
   adminPasswordHash: 'a22925b9c393ad6cfb3dec3997000e06e38a0ede0bad351603daa6922713dfa5'
 };
 
-/* ---------- D1 kv ---------- */
 async function kvGet(db, k) {
   const r = await db.prepare('SELECT value FROM store WHERE k=?').bind(k).first();
   return r ? r.value : null;
@@ -36,7 +34,6 @@ async function getSeries(db) { let v = await kvGet(db, 'series'); if (!v) { awai
 async function getArticles(db) { let v = await kvGet(db, 'articles'); if (!v) { await kvSet(db, 'articles', []); return []; } return jd(v) || []; }
 async function getVisitors(db) { let v = await kvGet(db, 'visitors'); if (!v) { await kvSet(db, 'visitors', []); return []; } return jd(v) || []; }
 
-/* ---------- 抓取（同 scraper 逻辑） ---------- */
 function decode(s) {
   return (s || '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n))
@@ -67,7 +64,6 @@ async function fetchArticle(u) {
   return { title: title.trim(), content, fandom: '', cp: '', tags: [], authorNote: '' };
 }
 
-/* ---------- 响应 ---------- */
 function json(x, cors, status = 200) {
   return new Response(JSON.stringify(x), { status, headers: { 'Content-Type': 'application/json', ...cors } });
 }
@@ -87,19 +83,15 @@ export default {
     const p = url.pathname;
 
     try {
-      // 站点设置
       if (p === '/api/site' && req.method === 'GET') return json(await getSite(db), cors);
       if (p === '/api/site' && req.method === 'PUT') { if (!admin) return err(401, 'unauthorized', cors); const s = await req.json(); await kvSet(db, 'site', s); return json(s, cors); }
 
-      // 合集
       if (p === '/api/series' && req.method === 'GET') return json(await getSeries(db), cors);
       if (p === '/api/series' && req.method === 'PUT') { if (!admin) return err(401, 'unauthorized', cors); const s = await req.json(); await kvSet(db, 'series', s); return json(s, cors); }
 
-      // 密码校验
       if (p === '/api/verify' && req.method === 'POST') { const { password } = await req.json(); const s = await getSite(db); return json({ ok: (await sha256(password)) === s.passwordHash }, cors); }
       if (p === '/api/admin/verify' && req.method === 'POST') { const { password } = await req.json(); const s = await getSite(db); return json({ ok: (await sha256(password)) === s.adminPasswordHash }, cors); }
 
-      // 文章
       if (p === '/api/articles' && req.method === 'GET') return json(await getArticles(db), cors);
       if (p === '/api/articles' && req.method === 'POST') { if (!admin) return err(401, 'unauthorized', cors); const a = await req.json(); const list = await getArticles(db); list.push(a); await kvSet(db, 'articles', list); return json(a, cors); }
       if (p === '/api/articles' && req.method === 'PUT') { if (!admin) return err(401, 'unauthorized', cors); const a = await req.json(); const list = await getArticles(db); const i = list.findIndex((x) => x.id === a.id); if (i >= 0) list[i] = a; await kvSet(db, 'articles', list); return json(a, cors); }
@@ -110,11 +102,9 @@ export default {
       if ((m = p.match(/^\/api\/articles\/([^/]+)\/comment$/)) && req.method === 'POST') { const id = m[1]; const { nick, text } = await req.json(); const list = await getArticles(db); const a = list.find((x) => x.id === id); if (a) { a.comments = a.comments || []; a.comments.push({ id: 'c_' + Date.now(), nick, text, createdAt: new Date().toISOString() }); await kvSet(db, 'articles', list); } return json({ ok: true }, cors); }
       if ((m = p.match(/^\/api\/article\/([^/]+)\/unlock$/)) && req.method === 'POST') { const id = m[1]; const { password } = await req.json(); const list = await getArticles(db); const a = list.find((x) => x.id === id); const ok = a && (!a.passwordHash || (await sha256(password)) === a.passwordHash); return json({ ok: !!ok }, cors); }
 
-      // 访客
       if (p === '/api/visitors' && req.method === 'GET') { if (!admin) return err(401, 'unauthorized', cors); return json(await getVisitors(db), cors); }
       if (p === '/api/visitors' && req.method === 'POST') { const { id, nick } = await req.json(); let list = await getVisitors(db); let v = list.find((x) => x.id === id); if (v) { v.nick = nick; v.lastSeen = Date.now(); } else list.push({ id, nick, firstSeen: Date.now(), lastSeen: Date.now() }); await kvSet(db, 'visitors', list); return json({ ok: true }, cors); }
 
-      // 抓取
       if (p === '/fetch' && req.method === 'GET') { try { const d = await fetchArticle(url.searchParams.get('url')); return json(d, cors); } catch (e) { return err(500, e.message, cors); } }
 
       return new Response('Starlit API', { headers: cors });
