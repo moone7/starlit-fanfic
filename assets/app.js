@@ -14,6 +14,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => (s == null ? "" : String(s)).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const API = CONFIG.API_BASE;
+let USE_API = false; // 启动探测后端是否可达后设置；不可达则全程走本地
 const LS_KEY = "sf_data_v1";
 
 let DATA = { site: {}, series: [], articles: [], visitors: [] };
@@ -49,6 +50,17 @@ function fmtDate(ts) {
 }
 
 /* ---------- 数据层 ---------- */
+// 带超时的请求：后端不可达/被网络拦截时快速放弃，避免界面卡死
+async function apiJSON(url, opts = {}, ms = 5000) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), ms);
+  try {
+    const r = await fetch(url, { ...opts, signal: ctrl.signal });
+    if (!r.ok) return null;
+    return await r.json().catch(() => null);
+  } catch { return null; }
+  finally { clearTimeout(t); }
+}
 async function loadData() {
   try {
     const r = await fetch(CONFIG.DATA_URL, { cache: "no-store" });
@@ -67,26 +79,24 @@ async function loadData() {
       } catch {}
     }
   } else {
-    try {
-      const [site, arts, vis, sers] = await Promise.all([
-        fetch(API + "/api/site").then((r) => r.json()),
-        fetch(API + "/api/articles").then((r) => r.json()),
-        fetch(API + "/api/visitors").then((r) => r.ok ? r.json() : []).catch(() => []),
-        fetch(API + "/api/series").then((r) => r.json()).catch(() => null)
-      ]);
-      DATA.site = site; DATA.articles = arts; DATA.visitors = vis || [];
-      if (sers) DATA.series = sers;
-    } catch (e) {
-      // 后端不可达时回退到本地缓存，保证仍可浏览
-      toast("后端读取失败，显示本地缓存");
-      const saved = localStorage.getItem(LS_KEY);
-      if (saved) { try { const p = JSON.parse(saved); DATA.site = { ...DATA.site, ...(p.site || {}) }; DATA.series = p.series || DATA.series; DATA.articles = p.articles || DATA.articles; DATA.visitors = p.visitors || []; } catch {} }
-    }
+    // 后端不可达（被墙/超时）时这些请求会返回 null，DATA 保留 data/articles.json 的本地样本
+    const [site, arts, vis, sers] = await Promise.all([
+      apiJSON(API + "/api/site"),
+      apiJSON(API + "/api/articles"),
+      apiJSON(API + "/api/visitors"),
+      apiJSON(API + "/api/series")
+    ]);
+    if (site) DATA.site = site;
+    if (arts) DATA.articles = arts;
+    if (vis) DATA.visitors = vis;
+    if (sers) DATA.series = sers;
+    if (!site && !arts) toast("后端暂时连不上，已显示本地内容");
   }
   $("#owner-name").textContent = DATA.site.owner || "一位收藏者";
 }
 function persist() {
-  if (!API) localStorage.setItem(LS_KEY, JSON.stringify({ site: DATA.site, series: DATA.series, articles: DATA.articles, visitors: DATA.visitors }));
+  // 始终写本地，保证刷新不丢；云端为尽力同步（见各写入函数）
+  localStorage.setItem(LS_KEY, JSON.stringify({ site: DATA.site, series: DATA.series, articles: DATA.articles, visitors: DATA.visitors }));
 }
 function adminHeaders() {
   return { "Content-Type": "application/json", "x-admin": localStorage.getItem("sf_admin") === "open" ? "1" : "0" };
@@ -94,34 +104,34 @@ function adminHeaders() {
 
 async function saveSite(patch) {
   DATA.site = { ...DATA.site, ...patch };
-  if (API) await fetch(API + "/api/site", { method: "PUT", headers: adminHeaders(), body: JSON.stringify(DATA.site) });
+  if (USE_API) await fetch(API + "/api/site", { method: "PUT", headers: adminHeaders(), body: JSON.stringify(DATA.site) });
   persist();
 }
 async function saveSeries() {
-  if (API) await fetch(API + "/api/series", { method: "PUT", headers: adminHeaders(), body: JSON.stringify(DATA.series) });
+  if (USE_API) await fetch(API + "/api/series", { method: "PUT", headers: adminHeaders(), body: JSON.stringify(DATA.series) });
   persist();
 }
 async function addArticle(a) {
   DATA.articles.push(a);
-  if (API) await fetch(API + "/api/articles", { method: "POST", headers: adminHeaders(), body: JSON.stringify(a) });
+  if (USE_API) await fetch(API + "/api/articles", { method: "POST", headers: adminHeaders(), body: JSON.stringify(a) });
   persist();
 }
 async function setArticlePassword(id, hash) {
   const a = DATA.articles.find((x) => x.id === id); if (!a) return;
   a.passwordHash = hash || "";
-  if (API) await fetch(API + "/api/articles/" + id, { method: "PUT", headers: adminHeaders(), body: JSON.stringify(a) });
+  if (USE_API) await fetch(API + "/api/articles/" + id, { method: "PUT", headers: adminHeaders(), body: JSON.stringify(a) });
   persist();
 }
 async function deleteArticle(id) {
   DATA.articles = DATA.articles.filter((x) => x.id !== id);
-  if (API) await fetch(API + "/api/articles/" + id, { method: "DELETE", headers: adminHeaders() });
+  if (USE_API) await fetch(API + "/api/articles/" + id, { method: "DELETE", headers: adminHeaders() });
   persist();
 }
 async function likeArticle(id, like) {
   const a = DATA.articles.find((x) => x.id === id); if (!a) return;
   a.likes = (a.likes || 0) + (like ? 1 : -1);
   if (a.likes < 0) a.likes = 0;
-  if (API) await fetch(API + "/api/articles/" + id + "/like", { method: "POST", headers: adminHeaders(), body: JSON.stringify({ like }) });
+  if (USE_API) await fetch(API + "/api/articles/" + id + "/like", { method: "POST", headers: adminHeaders(), body: JSON.stringify({ like }) });
   persist();
 }
 async function addComment(id, nick, text) {
@@ -129,7 +139,7 @@ async function addComment(id, nick, text) {
   a.comments = a.comments || [];
   const c = { id: "c_" + Date.now(), nick, text, createdAt: new Date().toISOString() };
   a.comments.push(c);
-  if (API) await fetch(API + "/api/articles/" + id + "/comment", { method: "POST", headers: adminHeaders(), body: JSON.stringify({ nick, text }) });
+  if (USE_API) await fetch(API + "/api/articles/" + id + "/comment", { method: "POST", headers: adminHeaders(), body: JSON.stringify({ nick, text }) });
   persist();
 }
 async function recordVisitor(nick) {
@@ -137,12 +147,12 @@ async function recordVisitor(nick) {
   let v = DATA.visitors.find((x) => x.id === id);
   if (v) { v.nick = nick; v.lastSeen = Date.now(); }
   else DATA.visitors.push({ id, nick, firstSeen: Date.now(), lastSeen: Date.now() });
-  if (API) await fetch(API + "/api/visitors", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, nick }) });
+  if (USE_API) await fetch(API + "/api/visitors", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, nick }) });
   persist();
 }
 function isAdmin() { return localStorage.getItem("sf_admin") === "open"; }
 async function verifyAdmin(pwd) {
-  if (API) {
+  if (USE_API) {
     try {
       const r = await fetch(API + "/api/admin/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: pwd }) });
       const d = await r.json(); if (d.ok) { localStorage.setItem("sf_admin", "open"); return true; }
@@ -178,7 +188,7 @@ function setupGate() {
     if (!pwd) { $("#gate-hint").textContent = "需要输入密码哦"; return; }
     const localHash = DATA.site.passwordHash || "";
     let ok = false;
-    if (API) {
+    if (USE_API) {
       try {
         const r = await fetch(API + "/api/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: pwd }) });
         const d = await r.json().catch(() => ({}));
@@ -496,10 +506,11 @@ function renderAdmin() {
   setActive("admin");
   if (!isAdmin()) return enterAdmin();
   // 管理员登录后拉取最新访客列表（访客接口需 x-admin）
-  if (API) {
-    fetch(API + "/api/visitors", { headers: { "x-admin": "1" } }).then((r) => r.json())
-      .then((v) => { if (Array.isArray(v)) DATA.visitors = v; renderAdminBody(); })
-      .catch(() => renderAdminBody());
+  if (USE_API) {
+    apiJSON(API + "/api/visitors", { headers: { "x-admin": "1" } }).then((v) => {
+      if (Array.isArray(v)) DATA.visitors = v;
+      renderAdminBody();
+    }).catch(() => renderAdminBody());
   } else {
     renderAdminBody();
   }
@@ -578,6 +589,12 @@ function setActive(page) { $$(".nav a").forEach((a) => a.classList.toggle("activ
 /* ---------- 启动 ---------- */
 (async function init() {
   try { await loadData(); } catch (e) { /* 即使加载失败也继续，保证门可用 */ }
+  // 探测后端是否可达（国内网络常屏蔽 workers.dev）；不可达则 USE_API=false，全程走本地
+  if (USE_API) {
+    const probe = await apiJSON(API + "/api/site", {}, 3000);
+    USE_API = !!(probe && probe.title);
+    if (USE_API && probe) DATA.site = probe;
+  }
   setupGate();
   if (sessionStorage.getItem("gate") === "open") openApp();
 })();
