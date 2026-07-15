@@ -595,6 +595,8 @@ function setActive(page) { $$(".nav a").forEach((a) => a.classList.toggle("activ
     USE_API = !!(probe && probe.title);
     if (USE_API && probe) DATA.site = probe;
   }
+  const note = $("#mode-note");
+  if (note) note.textContent = USE_API ? "· 云端已连接（数据多人共享）" : "· 本地模式（数据仅存于此浏览器）";
   setupGate();
   if (sessionStorage.getItem("gate") === "open") openApp();
 })();
