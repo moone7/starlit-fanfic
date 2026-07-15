@@ -30,27 +30,14 @@ fanfic-site/
 └── README.md
 ```
 
-## 默认演示密码
+## 默认密码
 
-Demo 站点默认密码：
+| 用途 | 密码 |
+| --- | --- |
+| 浏览（访客）密码 | `starlight` |
+| 管理员密码 | `moonlight` |
 
-```
-starlight
-```
-
-如需修改，把 `data/articles.json` 里的 `passwordHash` 替换为你的密码的 SHA-256 值：
-
-```bash
-printf '你的密码' | sha256sum
-```
-
-然后填进：
-
-```json
-"passwordHash": "你的-sha256-值"
-```
-
-> 更强保护请接入 Cloudflare Worker（见下文），密码哈希只留在服务端。
+可在「管理」后台直接修改这两项；修改后哈希仅存于服务端 D1，不再出现在前端源码。
 
 ## 本地预览
 
@@ -81,33 +68,28 @@ git push -u origin main
 
 > 如果你希望由 AI 直接推送，请提供一个 GitHub Personal Access Token（`repo` 权限），我可以帮你完成仓库创建和推送。
 
-## 接入后端：Cloudflare Worker
+## 已接入后端：Cloudflare Workers + D1
 
-因为浏览器无法直接跨域抓取微博 / Lofter，**真正的「输入链接自动抓取」需要后端**。这里用 Cloudflare Worker（免费）做代理，同时实现服务端密码校验和文章持久化。
+本站当前已接入真实后端，数据（站点设置 / 合集 / 文章 / 评论 / 点赞 / 访客 / 文章单独密码）全部持久化在 Cloudflare **D1 数据库**，多人共享、刷新不丢、换设备可见。
 
-部署步骤：
+- **后端地址**：`https://starlit.yeatszheng0916.workers.dev`
+- **数据层**：`assets/app.js` 里的 `CONFIG.API_BASE` 已指向该地址。若留空，则回退到本浏览器 `localStorage`（仅单浏览器留存，演示用）。
+- **后端代码**：`worker.js`（ES Module 格式），存储用 D1 表 `store(k, value)`，键为 `site` / `series` / `articles` / `visitors`。
 
-1. 在 Cloudflare 创建一个新的 Worker，把 `worker.js` 内容粘贴进去。
-2. 在 Worker → **Variables and Secrets** 添加：
-   - `PASSWORD_HASH`：你的密码的 SHA-256 值（同上文算法）。
-   - `GITHUB_TOKEN`：有 `repo` 权限的 GitHub Personal Access Token。
-   - `GITHUB_REPO`：`你的用户名/仓库名`。
-   - `GITHUB_PATH`：`data/articles.json`（默认）。
-   - `GITHUB_BRANCH`：`main`（默认）。
-3. 保存并部署，复制 Worker 地址（如 `https://api-xxx.你的子域名.workers.dev`）。
-4. 打开 `assets/app.js`，把 `CONFIG.API_BASE` 改为你的 Worker 地址：
+### 自己重新部署后端
 
-```js
-const CONFIG = {
-  API_BASE: "https://api-xxx.你的子域名.workers.dev",
-  DATA_URL: "data/articles.json"
-};
+1. 安装 Wrangler：`npm install -g wrangler`（或本地 `npm i wrangler`）。
+2. 在 Cloudflare 创建 D1 数据库（名称 `starlit`），得到 `database_id`。
+3. 把 `database_id` 填进 `wrangler.toml` 的 `database_id` 字段。
+4. 设置具备 **Workers + D1** 权限的 Cloudflare API Token，然后部署：
+
+```bash
+CLOUDFLARE_API_TOKEN=你的token npx wrangler deploy --name starlit
 ```
 
-5. 重新提交推送，站点即可：
-   - 服务端校验密码（不再依赖前端哈希）。
-   - 在添加文章页粘贴微博 / Lofter 链接，点击「从链接抓取」自动获取正文。
-   - 提交文章后自动写回 `data/articles.json` 并重新部署 Pages。
+5. 部署完成后，将 `assets/app.js` 的 `CONFIG.API_BASE` 改为 `https://starlit.<你的子域名>.workers.dev`，提交推送即可。
+
+> 站点首次启动会自动写入默认 `site` 配置；文章与合集可在「管理」后台或「添加文章」页录入。也可直接用 D1 的 `INSERT` 预先导入示例数据。
 
 ## 使用抓取脚本（Node）
 
@@ -125,9 +107,9 @@ node scraper.js "https://weibo.com/xxxxx" --append
 
 ## 关于安全
 
-- Demo 模式：密码做 SHA-256 前端比对，适合小范围熟人分享；哈希在源码里可见，理论上可被暴力尝试。
-- 生产模式：务必接入 Cloudflare Worker，由服务端校验密码，真正实现「不暴露在前端」。
-- 不要把 GitHub Token 和 Cloudflare 密钥写进代码仓库，应通过 Worker 环境变量管理。
+- 浏览密码与管理员密码在服务端以 SHA-256 哈希存储于 D1，前端不再暴露明文或哈希。
+- 管理员写操作通过前端携带的 `x-admin` 头识别。这是「熟人小圈层」级别的演示鉴权，并非生产级强鉴权（知道管理员密码者即可操作）。若面向公开大流量，建议额外加一层服务端会话 / JWT 校验。
+- 不要把 GitHub Token 和 Cloudflare Token 写进代码仓库；Cloudflare Token 仅用于部署期，部署后可定期轮换。
 
 ## 示例数据
 
