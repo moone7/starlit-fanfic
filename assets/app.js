@@ -71,7 +71,7 @@ async function loadData() {
       const [site, arts, vis, sers] = await Promise.all([
         fetch(API + "/api/site").then((r) => r.json()),
         fetch(API + "/api/articles").then((r) => r.json()),
-        fetch(API + "/api/visitors").then((r) => r.json()).catch(() => []),
+        fetch(API + "/api/visitors").then((r) => r.ok ? r.json() : []).catch(() => []),
         fetch(API + "/api/series").then((r) => r.json()).catch(() => null)
       ]);
       DATA.site = site; DATA.articles = arts; DATA.visitors = vis || [];
@@ -484,6 +484,16 @@ function enterAdmin() {
 function renderAdmin() {
   setActive("admin");
   if (!isAdmin()) return enterAdmin();
+  // 管理员登录后拉取最新访客列表（访客接口需 x-admin）
+  if (API) {
+    fetch(API + "/api/visitors", { headers: { "x-admin": "1" } }).then((r) => r.json())
+      .then((v) => { if (Array.isArray(v)) DATA.visitors = v; renderAdminBody(); })
+      .catch(() => renderAdminBody());
+  } else {
+    renderAdminBody();
+  }
+}
+function renderAdminBody() {
   $("#view").innerHTML = `
     <div class="form-wrap">
       <div class="section-head"><h2>管理后台</h2><p>站点设置 · 访客记录 · 文章管理</p></div>
