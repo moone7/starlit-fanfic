@@ -68,12 +68,14 @@ async function loadData() {
     }
   } else {
     try {
-      const [site, arts, vis] = await Promise.all([
+      const [site, arts, vis, sers] = await Promise.all([
         fetch(API + "/api/site").then((r) => r.json()),
         fetch(API + "/api/articles").then((r) => r.json()),
-        fetch(API + "/api/visitors").then((r) => r.json()).catch(() => [])
+        fetch(API + "/api/visitors").then((r) => r.json()).catch(() => []),
+        fetch(API + "/api/series").then((r) => r.json()).catch(() => null)
       ]);
       DATA.site = site; DATA.articles = arts; DATA.visitors = vis || [];
+      if (sers) DATA.series = sers;
     } catch (e) { toast("后端读取失败，请检查 API_BASE"); }
   }
   $("#owner-name").textContent = DATA.site.owner || "一位收藏者";
@@ -88,6 +90,10 @@ function adminHeaders() {
 async function saveSite(patch) {
   DATA.site = { ...DATA.site, ...patch };
   if (API) await fetch(API + "/api/site", { method: "PUT", headers: adminHeaders(), body: JSON.stringify(DATA.site) });
+  persist();
+}
+async function saveSeries() {
+  if (API) await fetch(API + "/api/series", { method: "PUT", headers: adminHeaders(), body: JSON.stringify(DATA.series) });
   persist();
 }
 async function addArticle(a) {
@@ -428,6 +434,7 @@ async function onSubmit() {
     if (!name) { toast("请填写新合集名称"); return; }
     seriesId = "s_" + Date.now();
     DATA.series.push({ id: seriesId, name, fandom: $("#f-fandom").value.trim(), cp: $("#f-cp").value.trim(), desc: "" });
+    await saveSeries();
   }
   const apwd = $("#f-apwd").value.trim();
   const art = {
