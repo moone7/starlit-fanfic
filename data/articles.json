@@ -5,7 +5,8 @@
     "owner": "夜航",
     "requirePassword": true,
     "passwordHint": "这是我们之间的小暗号",
-    "passwordHash": "1da0672bd372f181d79fd5391aaeda10d256ebfd95ddb09ab9b51e52affbdbfc"
+    "passwordHash": "1da0672bd372f181d79fd5391aaeda10d256ebfd95ddb09ab9b51e52affbdbfc",
+    "adminPasswordHash": "a22925b9c393ad6cfb3dec3997000e06e38a0ede0bad351603daa6922713dfa5"
   },
   "series": [
     { "id": "s_galaxy", "name": "银河彼端", "fandom": "原创宇宙", "cp": "凛 × 昭", "desc": "两束光跨越星海，终于在轨道交汇。" },

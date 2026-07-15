@@ -309,3 +309,48 @@ body {
   .series-count { margin: 0; }
   .row { flex-direction: column; gap: 0; }
 }
+
+/* ---------- 文章锁标 / 点赞 / 评论 ---------- */
+.card-lock { position: absolute; top: 18px; right: 18px; font-size: 14px; }
+.likebar { display: flex; justify-content: center; margin: 30px 0 6px; }
+.like-btn {
+  background: var(--glass-2); border: 1px solid var(--line); color: var(--ink-soft);
+  padding: 10px 22px; border-radius: 999px; cursor: pointer; font-size: 14px; transition: all .25s;
+}
+.like-btn:hover { color: var(--ink); border-color: var(--blue-deep); }
+.like-btn.on { color: #ff9bb3; border-color: rgba(255,155,179,.5); box-shadow: 0 0 22px -6px rgba(255,155,179,.5); }
+.comments { max-width: 640px; margin: 34px auto 0; }
+.comment { padding: 14px 16px; border-radius: 12px; background: rgba(120,150,210,.07); border: 1px solid var(--line); margin-bottom: 12px; }
+.c-head { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 6px; }
+.c-nick { color: var(--blue-bright); }
+.c-time { color: var(--ink-faint); }
+.c-text { font-size: 14px; color: var(--ink); white-space: pre-wrap; }
+.comment-form input, .comment-form textarea {
+  width: 100%; padding: 11px 13px; border-radius: 10px; background: rgba(10,14,26,.7);
+  border: 1px solid var(--line); color: var(--ink); font-size: 14px; font-family: var(--font);
+}
+.comment-form input:focus, .comment-form textarea:focus { outline: none; border-color: var(--blue-deep); }
+
+/* ---------- Modal ---------- */
+.modal-mask { position: fixed; inset: 0; z-index: 80; display: flex; align-items: center; justify-content: center; background: rgba(3,5,11,.72); backdrop-filter: blur(4px); animation: rise .3s ease; }
+.modal { width: min(92vw, 420px); padding: 26px; border-radius: 18px; background: var(--glass); border: 1px solid var(--line); box-shadow: var(--shadow); backdrop-filter: blur(18px); }
+.modal-head { display: flex; justify-content: space-between; align-items: center; font-size: 16px; letter-spacing: 1px; margin-bottom: 18px; color: var(--ink); }
+.modal-x { background: none; border: none; color: var(--ink-faint); cursor: pointer; font-size: 16px; }
+.modal-x:hover { color: #e7a3b0; }
+.modal .gate-input { width: 100%; padding: 12px 14px; border-radius: 10px; background: rgba(10,14,26,.7); border: 1px solid var(--line); color: var(--ink); font-size: 14px; font-family: var(--font); margin-bottom: 10px; }
+.modal .gate-input:focus { outline: none; border-color: var(--blue-deep); }
+
+/* ---------- 管理页 ---------- */
+.admin-card { background: var(--glass); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; margin-bottom: 20px; backdrop-filter: blur(12px); }
+.admin-card h3 { font-size: 16px; letter-spacing: 1px; margin-bottom: 16px; color: var(--blue-bright); }
+.visitor-list { display: flex; flex-direction: column; gap: 8px; }
+.visitor { display: flex; gap: 14px; align-items: center; font-size: 13px; padding: 8px 12px; border-radius: 10px; background: rgba(120,150,210,.06); border: 1px solid var(--line); }
+.v-nick { color: var(--ink); }
+.v-id { color: var(--ink-faint); font-family: monospace; }
+.v-time { margin-left: auto; color: var(--ink-faint); }
+.admin-arts { display: flex; flex-direction: column; gap: 10px; }
+.admin-art { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; background: rgba(120,150,210,.06); border: 1px solid var(--line); }
+.aa-title { color: var(--ink); margin-right: 8px; }
+.aa-meta { font-size: 12px; color: var(--ink-faint); margin-left: 6px; }
+.aa-actions { display: flex; gap: 8px; flex: none; }
+.aa-actions .btn-ghost { padding: 8px 12px; font-size: 12px; }
