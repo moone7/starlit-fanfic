@@ -210,11 +210,18 @@ function route() {
   return renderHome();
 }
 addEventListener("hashchange", route);
-$$("[data-go]").forEach((el) => el.addEventListener("click", () => {
-  const go = el.dataset.go;
-  if (go === "admin") return enterAdmin();
-  location.hash = go === "home" ? "" : go;
-}));
+// 路由点击：导航(data-go) 与 卡片/合集/上下章(data-route) 用事件委托，覆盖动态渲染元素
+document.addEventListener("click", (e) => {
+  const rt = e.target.closest("[data-route]");
+  if (rt) { e.preventDefault(); location.hash = "#/" + rt.dataset.route; return; }
+  const go = e.target.closest("[data-go]");
+  if (go) {
+    e.preventDefault();
+    const g = go.dataset.go;
+    if (g === "admin") return enterAdmin();
+    location.hash = g === "home" ? "" : g;
+  }
+});
 
 /* ---------- 首页 ---------- */
 const state = { filter: { fandom: null, cp: null, tag: null } };
