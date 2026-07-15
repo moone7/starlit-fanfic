@@ -176,13 +176,17 @@ function setupGate() {
     const pwd = $("#pwd").value;
     if (!nick) { $("#gate-hint").textContent = "先留个昵称吧～"; return; }
     if (!pwd) { $("#gate-hint").textContent = "需要输入密码哦"; return; }
-    let ok;
+    const localHash = DATA.site.passwordHash || "";
+    let ok = false;
     if (API) {
       try {
-        ok = (await fetch(API + "/api/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: pwd }) })).ok;
-      } catch { ok = (await sha256(pwd)) === DATA.site.passwordHash; }
+        const r = await fetch(API + "/api/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: pwd }) });
+        const d = await r.json().catch(() => ({}));
+        // Worker 明确放行，或本地哈希兜底（Worker 抖动/不可达时也能进）
+        ok = d.ok === true || (localHash && (await sha256(pwd)) === localHash);
+      } catch { ok = localHash && (await sha256(pwd)) === localHash; }
     } else {
-      ok = (await sha256(pwd)) === DATA.site.passwordHash;
+      ok = localHash && (await sha256(pwd)) === localHash;
     }
     if (!ok) { $("#gate-hint").textContent = "密码不对，再试试？"; return; }
     localStorage.setItem("nick", nick);
@@ -573,7 +577,7 @@ function setActive(page) { $$(".nav a").forEach((a) => a.classList.toggle("activ
 
 /* ---------- 启动 ---------- */
 (async function init() {
-  await loadData();
+  try { await loadData(); } catch (e) { /* 即使加载失败也继续，保证门可用 */ }
   setupGate();
   if (sessionStorage.getItem("gate") === "open") openApp();
 })();
