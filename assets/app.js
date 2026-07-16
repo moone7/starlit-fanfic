@@ -119,10 +119,23 @@ function route() {
   return renderHome();
 }
 addEventListener("hashchange", route);
-$$("[data-go]").forEach((el) => el.addEventListener("click", () => {
-  const go = el.dataset.go;
-  location.hash = go === "home" ? "" : go;
-}));
+/* 统一导航点击委托：既处理静态导航(data-go)，也处理动态渲染内容里的
+   卡片/合集/面包屑/翻页(data-route)。用事件委托是因为 #view 会被反复重渲染，
+   直接 addEventListener 绑不到后来生成的元素。 */
+document.addEventListener("click", (e) => {
+  const goEl = e.target.closest("[data-go]");
+  if (goEl) {
+    const go = goEl.dataset.go;
+    location.hash = go === "home" ? "" : go;
+    return;
+  }
+  const routeEl = e.target.closest("[data-route]");
+  if (routeEl) {
+    e.preventDefault();
+    const to = routeEl.dataset.route;
+    location.hash = to === "home" ? "" : to;
+  }
+});
 
 /* ---------- 首页 ---------- */
 function renderHome() {
